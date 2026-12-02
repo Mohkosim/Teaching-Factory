@@ -31,7 +31,7 @@ export default function Footer() {
                                 alt="Logo Tefa"
                                 width={150}
                                 height={80}
-                                className="object-contain w-auto h-auto"
+                                className="h-12 w-auto object-contain"
                                 priority
                             />
                         </div>

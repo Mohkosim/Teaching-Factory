@@ -77,7 +77,7 @@ export default function RegisterSmkForm() {
                         alt="Logo Tefa"
                         width={150}
                         height={80}
-                        className="object-contain w-auto h-auto mx-auto block"
+                        className="h-12 w-auto object-contain"
                         priority
                     />
                 </span>

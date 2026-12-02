@@ -169,7 +169,7 @@ export default function Navbar() {
               alt="Logo Tefa"
               width={80}
               height={80}
-              className="object-contain w-auto h-auto"
+              className="h-12 w-auto object-contain"
               priority
             />
           </Link>
