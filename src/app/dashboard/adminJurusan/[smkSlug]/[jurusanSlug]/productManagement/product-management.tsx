@@ -109,7 +109,7 @@ export default function ProductManagement({
 
     const [stokDialogItem, setStokDialogItem] = useState<ProdukItem | null>(null);
     const [stokDialogValue, setStokDialogValue] = useState(0);
-    const [stokKombinasi, setStokKombinasi] = useState<{ kombinasi_id: string; label: string; stok: number }[]>([]);
+    const [stokKombinasi, setStokKombinasi] = useState<{ kombinasi_id: string; label: string; stok: number; tambah: number }[]>([]);
     const [loadingStokDialog, setLoadingStokDialog] = useState(false);
     const [savingStok, setSavingStok] = useState(false);
 
@@ -564,7 +564,7 @@ export default function ProductManagement({
 
     const openStokDialog = async (item: ProdukItem) => {
         setStokDialogItem(item);
-        setStokDialogValue(item.stok);
+        setStokDialogValue(0);
         setStokKombinasi([]);
         setLoadingStokDialog(true);
         try {
@@ -575,6 +575,7 @@ export default function ProductManagement({
                         kombinasi_id: k.kombinasi_id,
                         label: k.opsi.map((o) => o.opsi.nama).join(" / "),
                         stok: k.stok,
+                        tambah: 0,
                     }))
                 );
             }
@@ -591,9 +592,9 @@ export default function ProductManagement({
         setStokKombinasi([]);
     };
 
-    const updateStokKombinasiValue = (kombinasiId: string, stok: number) => {
+    const updateStokKombinasiValue = (kombinasiId: string, tambah: number) => {
         setStokKombinasi((prev) =>
-            prev.map((k) => (k.kombinasi_id === kombinasiId ? { ...k, stok } : k))
+            prev.map((k) => (k.kombinasi_id === kombinasiId ? { ...k, tambah } : k))
         );
     };
 
@@ -601,13 +602,14 @@ export default function ProductManagement({
         if (!stokDialogItem) return;
 
         const isVarian = stokKombinasi.length > 0;
-        if (isVarian) {
-            if (stokKombinasi.some((k) => k.stok < 0)) {
-                toast.error("Stok tidak boleh negatif");
-                return;
-            }
-        } else if (stokDialogValue < 0) {
-            toast.error("Stok tidak boleh negatif");
+        const nilaiTambah = isVarian ? stokKombinasi.map((k) => k.tambah) : [stokDialogValue];
+
+        if (nilaiTambah.some((n) => !Number.isInteger(n) || n < 0)) {
+            toast.error("Jumlah stok harus bilangan bulat dan tidak boleh negatif");
+            return;
+        }
+        if (nilaiTambah.reduce((sum, n) => sum + n, 0) <= 0) {
+            toast.error("Isi jumlah stok yang ditambahkan");
             return;
         }
 
@@ -616,25 +618,23 @@ export default function ProductManagement({
             tampilkanLoading("Menyimpan stok...");
             try {
                 const payload = isVarian
-                    ? { kombinasi: stokKombinasi.map((k) => ({ kombinasi_id: k.kombinasi_id, stok: k.stok })) }
+                    ? { kombinasi: stokKombinasi.map((k) => ({ kombinasi_id: k.kombinasi_id, tambah: k.tambah })) }
                     : stokDialogValue;
                 const res = await updateStokProduk(stokDialogItem.produk_id, payload);
-                const stokTotal = isVarian
-                    ? stokKombinasi.reduce((sum, k) => sum + k.stok, 0)
-                    : stokDialogValue;
+                const stokTotal: number | undefined = res.data?.barang?.[0]?.stok;
                 setProducts((prev) =>
                     prev.map((p) =>
                         p.produk_id === stokDialogItem.produk_id
-                            ? { ...p, stok: stokTotal, status: res.data.status }
+                            ? { ...p, stok: stokTotal ?? p.stok, status: res.data.status }
                             : p
                     )
                 );
                 Swal.close();
-                toast.success("Stok berhasil diperbarui");
+                toast.success("Stok berhasil ditambahkan");
                 closeStokDialog();
-            } catch {
+            } catch (err) {
                 Swal.close();
-                toast.error("Gagal memperbarui stok");
+                toast.error(err instanceof Error && err.message && err.message !== "UpdateStokFailed" ? err.message : "Gagal menambahkan stok");
             } finally {
                 setSavingStok(false);
             }
@@ -968,7 +968,7 @@ export default function ProductManagement({
                                                     ))}
                                                     <th className="px-3 py-2 text-left font-medium">Gambar</th>
                                                     <th className="px-3 py-2 text-left font-medium">Harga</th>
-                                                    <th className="px-3 py-2 text-left font-medium">Stok</th>
+                                                    <th className="px-3 py-2 text-left font-medium">Jumlah</th>
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-gray-100">
@@ -1026,44 +1026,57 @@ export default function ProductManagement({
                             ) : stokKombinasi.length > 0 ? (
                                 <div className="space-y-2">
                                     <p className="text-[11px] text-gray-400">
-                                        Produk ini punya varian — atur stok per kombinasi di bawah. Total stok produk
-                                        akan otomatis dijumlahkan dari semua kombinasi.
+                                        Produk ini punya varian — isi jumlah yang ditambahkan per kombinasi di bawah.
+                                        Total stok produk akan otomatis dijumlahkan dari semua kombinasi.
                                     </p>
                                     <div className="max-h-64 overflow-y-auto rounded-lg border border-gray-200 divide-y divide-gray-100">
                                         {stokKombinasi.map((k) => (
                                             <div key={k.kombinasi_id} className="flex items-center justify-between gap-3 px-3 py-2">
-                                                <span className="text-sm text-gray-700">{k.label || "-"}</span>
+                                                <div className="min-w-0">
+                                                    <span className="block text-sm text-gray-700">{k.label || "-"}</span>
+                                                    <span className="block text-[11px] text-gray-400">
+                                                        Jumlah saat ini: {k.stok}
+                                                        {k.tambah > 0 && ` → ${k.stok + k.tambah}`}
+                                                    </span>
+                                                </div>
                                                 <Input
                                                     type="number"
                                                     min={0}
-                                                    value={k.stok === 0 ? "" : k.stok}
+                                                    step={1}
+                                                    aria-label={`Tambah stok ${k.label}`}
+                                                    value={k.tambah === 0 ? "" : k.tambah}
                                                     onChange={(e) =>
                                                         updateStokKombinasiValue(
                                                             k.kombinasi_id,
                                                             e.target.value === "" ? 0 : Number(e.target.value)
                                                         )
                                                     }
-                                                    placeholder="0"
+                                                    placeholder="+0"
                                                     className="h-8 w-20 bg-gray-50 border-gray-200 rounded-md text-xs"
                                                 />
                                             </div>
                                         ))}
                                     </div>
-                                    {stokKombinasi.reduce((sum, k) => sum + k.stok, 0) === 0 && (
-                                        <p className="text-[11px] text-amber-600">Status produk otomatis jadi Habis kalau total stok 0</p>
-                                    )}
                                 </div>
                             ) : (
                                 <div className="space-y-1.5">
-                                    <Label className="text-sm text-gray-600">Stok Saat Ini</Label>
+                                    <div className="flex items-center justify-between text-sm">
+                                        <span className="text-gray-600">Stok Saat Ini</span>
+                                        <span className="font-medium text-gray-800">{stokDialogItem.stok}</span>
+                                    </div>
+                                    <Label className="text-sm text-gray-600">Tambah Stok</Label>
                                     <Input
                                         type="number"
                                         min={0}
+                                        step={1}
+                                        placeholder="0"
                                         value={stokDialogValue === 0 ? "" : stokDialogValue}
                                         onChange={(e) => setStokDialogValue(e.target.value === "" ? 0 : Number(e.target.value))}
                                     />
-                                    {stokDialogValue === 0 && (
-                                        <p className="text-[11px] text-amber-600">Status produk otomatis jadi Habis kalau stok 0</p>
+                                    {stokDialogValue > 0 && (
+                                        <p className="text-[11px] text-gray-500">
+                                            Hasil: {stokDialogItem.stok} + {stokDialogValue} = {stokDialogItem.stok + stokDialogValue}
+                                        </p>
                                     )}
                                 </div>
                             )}
@@ -1321,7 +1334,7 @@ export default function ProductManagement({
                                                     ))}
                                                     <th className="px-3 py-2 text-left font-medium">Gambar</th>
                                                     <th className="px-3 py-2 text-left font-medium">Harga</th>
-                                                    <th className="px-3 py-2 text-left font-medium">Stok</th>
+                                                    <th className="px-3 py-2 text-left font-medium">Jumlah</th>
                                                     <th className="px-3 py-2"></th>
                                                 </tr>
                                             </thead>

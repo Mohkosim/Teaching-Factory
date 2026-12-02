@@ -37,9 +37,10 @@ export async function deleteProduk(id: string) {
 
 export async function updateStokProduk(
     id: string,
-    payload: number | { kombinasi: { kombinasi_id: string; stok: number }[] }
+    payload: number | { kombinasi: { kombinasi_id: string; tambah: number }[] }
 ) {
-    const body = typeof payload === "number" ? { stok: payload } : payload;
+    // number = jumlah yang DITAMBAHKAN ke stok produk non-varian (bukan stok akhir)
+    const body = typeof payload === "number" ? { tambah: payload } : payload;
     const res = await fetch(`/api/produk/${id}/stok`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },

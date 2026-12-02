@@ -419,7 +419,7 @@ export default function ProductManagement({
                                                             ))}
                                                             <th className="px-3 py-2 text-left font-medium">Gambar</th>
                                                             <th className="px-3 py-2 text-left font-medium">Harga</th>
-                                                            <th className="px-3 py-2 text-left font-medium">Stok</th>
+                                                            <th className="px-3 py-2 text-left font-medium">Jumlah</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody className="divide-y divide-gray-100">

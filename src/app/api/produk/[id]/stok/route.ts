@@ -5,19 +5,30 @@ import { prisma } from "@/lib/prisma";
 import { computeStatusProduk } from "@/lib/utils/status-produk";
 import { z } from "zod";
 
-const stokSchema = z.object({
-    stok: z.coerce.number().min(0, "Stok tidak boleh negatif").optional(),
-    kombinasi: z
-        .array(
-            z.object({
-                kombinasi_id: z.string().min(1),
-                stok: z.coerce.number().min(0, "Stok tidak boleh negatif"),
-            })
-        )
-        .optional(),
-}).refine((d) => d.stok !== undefined || (d.kombinasi && d.kombinasi.length > 0), {
-    message: "Data stok tidak valid",
-});
+const tambahField = z.coerce
+    .number()
+    .int("Jumlah stok harus bilangan bulat")
+    .min(0, "Stok tidak boleh negatif");
+
+const stokSchema = z
+    .object({
+        tambah: tambahField.optional(),
+        kombinasi: z
+            .array(
+                z.object({
+                    kombinasi_id: z.string().min(1),
+                    tambah: tambahField,
+                })
+            )
+            .optional(),
+    })
+    .refine((d) => d.tambah !== undefined || (d.kombinasi && d.kombinasi.length > 0), {
+        message: "Data stok tidak valid",
+    })
+    .refine(
+        (d) => (d.tambah ?? 0) + (d.kombinasi ?? []).reduce((sum, k) => sum + k.tambah, 0) > 0,
+        { message: "Isi jumlah stok yang ditambahkan" }
+    );
 
 export async function PATCH(
     req: NextRequest,
@@ -64,9 +75,10 @@ export async function PATCH(
 
             const updated = await prisma.$transaction(async (tx) => {
                 for (const k of kombinasi) {
+                    if (k.tambah <= 0) continue;
                     await tx.varianKombinasi.update({
                         where: { kombinasi_id: k.kombinasi_id },
-                        data: { stok: k.stok },
+                        data: { stok: { increment: k.tambah } },
                     });
                 }
 
@@ -98,26 +110,32 @@ export async function PATCH(
                 });
             });
 
-            return NextResponse.json({ message: "Stok varian berhasil diperbarui", data: updated });
+            return NextResponse.json({ message: "Stok varian berhasil ditambahkan", data: updated });
         }
 
-        const stok = parsed.data.stok as number;
-        const statusBaru = computeStatusProduk(
-            stok,
-            produk.status === "Nonaktif" ? "Nonaktif" : "Tersedia"
-        );
+        const tambah = parsed.data.tambah as number;
 
         const updated = await prisma.$transaction(async (tx) => {
+            let stokBaru: number;
             if (produk.barang[0]) {
-                await tx.barang.update({
+                const barang = await tx.barang.update({
                     where: { barang_id: produk.barang[0].barang_id },
-                    data: { stok },
+                    data: { stok: { increment: tambah } },
+                    select: { stok: true },
                 });
+                stokBaru = barang.stok;
             } else {
-                await tx.barang.create({
-                    data: { produk_id: id, stok, kondisi: "Baru" },
+                const barang = await tx.barang.create({
+                    data: { produk_id: id, stok: tambah, kondisi: "Baru" },
+                    select: { stok: true },
                 });
+                stokBaru = barang.stok;
             }
+
+            const statusBaru = computeStatusProduk(
+                stokBaru,
+                produk.status === "Nonaktif" ? "Nonaktif" : "Tersedia"
+            );
 
             return tx.produk.update({
                 where: { produk_id: id },
@@ -126,7 +144,7 @@ export async function PATCH(
             });
         });
 
-        return NextResponse.json({ message: "Stok berhasil diperbarui", data: updated });
+        return NextResponse.json({ message: "Stok berhasil ditambahkan", data: updated });
     } catch (error) {
         console.error("PATCH /api/produk/[id]/stok error:", error);
         return NextResponse.json({ message: "Terjadi kesalahan server" }, { status: 500 });
