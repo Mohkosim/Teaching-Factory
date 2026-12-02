@@ -1,12 +1,14 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { PrismaClient } from "@/generated/prisma/client";
 import { terapkanFilterSoftDelete } from "@/lib/soft-delete-filter";
 
 const connectionString = `${process.env.DATABASE_URL}`;
 
 function createPrismaClients() {
-    const adapter = new PrismaPg({ connectionString });
+    // max kecil: koneksi hanya hidup selama satu request di Cloudflare Workers
+    const adapter = new PrismaPg({ connectionString, max: 5 });
     const dasar = new PrismaClient({ adapter });
 
     const terfilter = dasar.$extends({
@@ -23,20 +25,43 @@ function createPrismaClients() {
     return { dasar, terfilter };
 }
 
-const globalForPrisma = globalThis as unknown as {
-    prismaClients: ReturnType<typeof createPrismaClients> | undefined;
-};
+type Clients = ReturnType<typeof createPrismaClients>;
 
-const clients = globalForPrisma.prismaClients ?? createPrismaClients();
+// Di Cloudflare Workers, koneksi database TIDAK boleh dipakai ulang antar request
+// (penyebab error "Worker's code had hung"). Jadi klien dibuat sekali per request,
+// dikunci pada objek `ctx` milik request tersebut.
+const perRequest = new WeakMap<object, Clients>();
+let lokal: Clients | undefined; // dipakai saat `next dev` dan saat `next build`
 
-if (process.env.NODE_ENV !== "production") {
-    globalForPrisma.prismaClients = clients;
+function getClients(): Clients {
+    try {
+        const { ctx } = getCloudflareContext();
+        let c = perRequest.get(ctx);
+        if (!c) {
+            c = createPrismaClients();
+            perRequest.set(ctx, c);
+        }
+        return c;
+    } catch {
+        // Bukan di dalam request Workers (dev lokal / build)
+        return (lokal ??= createPrismaClients());
+    }
 }
 
-const prisma = clients.terfilter;
+function lazyProxy<T extends object>(pilih: (c: Clients) => T): T {
+    return new Proxy({} as T, {
+        get(_target, prop) {
+            const klien = pilih(getClients()) as Record<string | symbol, unknown>;
+            const nilai = klien[prop];
+            return typeof nilai === "function"
+                ? (nilai as (...args: unknown[]) => unknown).bind(klien)
+                : nilai;
+        },
+    });
+}
 
-const prismaAll = clients.dasar;
-
+const prisma = lazyProxy((c) => c.terfilter);
+const prismaAll = lazyProxy((c) => c.dasar);
 
 type PrismaTx = Omit<typeof prisma, "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends" | "$use">;
 
