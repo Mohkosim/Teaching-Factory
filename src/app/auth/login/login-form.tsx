@@ -104,7 +104,7 @@ export default function Login() {
             alt="Logo Tefa"
             width={150}
             height={80}
-            className="h-12 w-auto object-contain"
+            className="h-16 w-auto object-contain mx-auto block"
             priority
           />
         </span>
