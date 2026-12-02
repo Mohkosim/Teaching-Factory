@@ -41,9 +41,6 @@ export async function proxy(req: NextRequest) {
   const smkSlug = token?.smkSlug as string | undefined;
   const jurusanSlug = token?.jurusanSlug as string | undefined;
 
-  // Status akun (nonaktif / terhapus / role berubah) dicek di callback `jwt` (src/lib/auth.ts),
-  // yang jalan di Node.js. Di sini cukup baca token: kalau `id` kosong, sesi sudah dimatikan.
-  // Middleware TIDAK boleh mengimpor Prisma/pg karena Netlify membundelnya sebagai Edge Function.
   if (token && !userId) {
     const res =
       isAuthPage || isGuestPath(pathname)
