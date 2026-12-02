@@ -1,6 +1,13 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  outputFileTracingExcludes: {
+    "*": [
+      "node_modules/prisma/**/*",
+      "node_modules/@prisma/dev/**/*",
+      "node_modules/@electric-sql/pglite/**/*",
+    ],
+  },
    images: {
     remotePatterns: [
       {
@@ -18,9 +25,5 @@ const nextConfig: NextConfig = {
     ],
   },
 };
-
-import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
-initOpenNextCloudflareForDev();
-
 
 export default nextConfig;
