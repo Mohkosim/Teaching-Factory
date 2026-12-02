@@ -5,10 +5,11 @@ const nextConfig: NextConfig = {
     "*": [
       "node_modules/prisma/**/*",
       "node_modules/@prisma/dev/**/*",
+      "node_modules/@prisma/engines/**/*",
       "node_modules/@electric-sql/pglite/**/*",
     ],
   },
-   images: {
+  images: {
     remotePatterns: [
       {
         protocol: "https",
