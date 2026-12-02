@@ -9,6 +9,8 @@ export async function register() {
 
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
+  if (typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers") return;
+
   console.log(
     `[cleanup-unverified] scheduler aktif, jalan tiap ${CLEANUP_INTERVAL_MS / 60000} menit`
   );
