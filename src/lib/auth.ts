@@ -7,6 +7,15 @@ import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { slugify } from "@/lib/utils/slug";
 import { verifyOtpLoginTicket } from "@/lib/utils/otp-login-ticket";
+import { checkProfileCompleteness } from "@/lib/utils/profile-completeness";
+
+// Disimpan di token agar middleware (proxy.ts) tidak perlu mengakses database.
+async function hitungProfilLengkap(id: string, role?: string): Promise<boolean> {
+  if (role === "AdminSMK" || role === "AdminJurusan") {
+    return await checkProfileCompleteness(id, role);
+  }
+  return true;
+}
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -190,6 +199,7 @@ export const authOptions: NextAuthOptions = {
     async jwt({ token, user, trigger, session }) {
       if (user) {
         (token as Record<string, unknown>).checkedAt = Date.now();
+        token.profilLengkap = await hitungProfilLengkap(user.id, user.role);
         token.id = user.id;
         token.role = user.role;
         token.image = user.image;
@@ -219,6 +229,8 @@ export const authOptions: NextAuthOptions = {
 
         const role = token.role as string | undefined;
         const userId = token.id as string | undefined;
+
+        if (userId) token.profilLengkap = await hitungProfilLengkap(userId, role);
 
         if (userId && role === "AdminSMK") {
           const name = (token.name as string | null | undefined) ?? (token.email as string | null | undefined) ?? userId;
@@ -251,6 +263,7 @@ export const authOptions: NextAuthOptions = {
             token.role = undefined as unknown as typeof token.role;
           } else {
             token.role = db.role;
+            token.profilLengkap = await hitungProfilLengkap(token.id, db.role);
             t.checkedAt = Date.now();
           }
         }

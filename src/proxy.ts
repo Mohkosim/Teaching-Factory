@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
-import { checkProfileCompleteness } from "@/lib/utils/profile-completeness";
-import { getStatusUser } from "@/lib/utils/user-status";
 
 const guestPaths = ["/", "/produk", "/jasa", "/galeri", "/smk", "/tentang", "/kontak"];
 
@@ -43,15 +41,21 @@ export async function proxy(req: NextRequest) {
   const smkSlug = token?.smkSlug as string | undefined;
   const jurusanSlug = token?.jurusanSlug as string | undefined;
 
-  if (token && userId) {
-    const status = await getStatusUser(userId);
-    if (!status.aktif || status.role !== role) {
-      const res = NextResponse.redirect(new URL("/auth/login", req.url));
-      res.cookies.delete("next-auth.session-token");
-      res.cookies.delete("__Secure-next-auth.session-token");
-      return res;
-    }
+  // Status akun (nonaktif / terhapus / role berubah) dicek di callback `jwt` (src/lib/auth.ts),
+  // yang jalan di Node.js. Di sini cukup baca token: kalau `id` kosong, sesi sudah dimatikan.
+  // Middleware TIDAK boleh mengimpor Prisma/pg karena Netlify membundelnya sebagai Edge Function.
+  if (token && !userId) {
+    const res =
+      isAuthPage || isGuestPath(pathname)
+        ? NextResponse.next()
+        : NextResponse.redirect(new URL("/auth/login", req.url));
+    res.cookies.delete("next-auth.session-token");
+    res.cookies.delete("__Secure-next-auth.session-token");
+    return res;
   }
+
+  // Kelengkapan profil dihitung di callback `jwt`; `!== false` = dianggap lengkap bila belum ada nilainya.
+  const profilLengkap = token?.profilLengkap !== false;
 
   const roleRedirectMap: Record<string, string> = {
     SuperAdmin: "/dashboard/superAdmin",
@@ -109,8 +113,7 @@ export async function proxy(req: NextRequest) {
 
       const restSegments = segments.slice(4).filter(Boolean);
       if (userId && !isAllowedWhileIncomplete(restSegments)) {
-        const complete = await checkProfileCompleteness(userId, "AdminSMK");
-        if (!complete) {
+        if (!profilLengkap) {
           return NextResponse.redirect(new URL(`/dashboard/adminSMK/${smkSlug}/profile`, req.url));
         }
       }
@@ -148,8 +151,7 @@ export async function proxy(req: NextRequest) {
 
       const restSegments = segments.slice(5).filter(Boolean);
       if (userId && !isAllowedWhileIncomplete(restSegments)) {
-        const complete = await checkProfileCompleteness(userId, "AdminJurusan");
-        if (!complete) {
+        if (!profilLengkap) {
           return NextResponse.redirect(
             new URL(`/dashboard/adminJurusan/${smkSlug}/${jurusanSlug}/profile`, req.url)
           );
