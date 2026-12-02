@@ -41,7 +41,9 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json(
         {
-          message: "Data tidak valid",
+          message: `Data tidak valid: ${Object.entries(parsed.error.flatten().fieldErrors)
+            .map(([k, v]) => `${k} (${(v ?? []).join(", ")})`)
+            .join("; ")}`,
           errors: parsed.error.flatten().fieldErrors,
         },
         { status: 400 }
@@ -58,23 +60,26 @@ export async function POST(req: NextRequest) {
     }
 
     for (const file of validFiles) {
+      const info = `"${file.name}" (${file.type || "tipe tidak terbaca"}, ${(file.size / 1024 / 1024).toFixed(2)} MB)`;
       if (!ALLOWED_TYPES.includes(file.type)) {
         return NextResponse.json(
-          { message: "Tipe file tidak didukung. Gunakan JPG, PNG, atau WEBP" },
+          { message: `Tipe file tidak didukung: ${info}. Gunakan JPG, PNG, atau WEBP` },
           { status: 400 }
         );
       }
       if (file.size > MAX_FILE_SIZE) {
         return NextResponse.json(
-          { message: `Ukuran file maksimal ${MAX_FILE_SIZE / 1024 / 1024}MB` },
+          { message: `Ukuran file maksimal ${MAX_FILE_SIZE / 1024 / 1024}MB: ${info}` },
           { status: 400 }
         );
       }
       if (!(await cekMagicBytes(file, ["jpeg", "png", "webp"]))) {
-        return NextResponse.json({ message: "Isi file bukan gambar yang valid" }, { status: 400 });
+        return NextResponse.json(
+          { message: `Isi file bukan gambar yang valid: ${info}` },
+          { status: 400 }
+        );
       }
     }
-
 
     const uploadedUrls: string[] =
       validFiles.length > 0
